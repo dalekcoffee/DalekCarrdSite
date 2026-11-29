@@ -19,6 +19,10 @@
   /* Beam = ad-free relay (raw iframe). Twitch = native JS player so we can mute/unmute
      it and drop its quality while it runs muted in the background. */
   var BEAM_SRC = 'https://beamstream.gg/dalek/embed';
+  /* Beam on/off. Default is on; the Carrd snippet can turn it off per page with
+     <div id="ls-root" data-beam="off">. Off = Twitch-only: Beam tab hidden, Beam never
+     loads, Twitch is the main (audible) player. Set below, once the mount is found. */
+  var BEAM_ENABLED = true;
   var TWITCH_CHANNEL = 'dalekcoffee';
   var CHAT_SRC = 'https://www.twitch.tv/embed/dalekcoffee/chat?' + parentQS() + '&darkpopout';
 
@@ -37,6 +41,17 @@
     mount = document.createElement('div');
     mount.id = 'ls-root';
     (document.currentScript && document.currentScript.parentNode || document.body).appendChild(mount);
+  }
+
+  /* ── SNIPPET SETTINGS ──
+     data-beam="off"                 -> Twitch-only player
+     data-platforms="Twitch,TikTok"  -> only these "Also available on" buttons (by name);
+                                        omit to use the enabled flags above */
+  if ((mount.getAttribute('data-beam') || '').toLowerCase() === 'off') BEAM_ENABLED = false;
+  var platformsAttr = mount.getAttribute('data-platforms');
+  if (platformsAttr) {
+    var wanted = platformsAttr.toLowerCase().split(',').map(function (n) { return n.trim(); });
+    PLATFORMS.forEach(function (p) { p.enabled = wanted.indexOf(p.name.toLowerCase()) !== -1; });
   }
 
   /* ── STYLES ── */
@@ -74,6 +89,7 @@
       /* ~40% of the bar to fit one line on mainstream phones; Beam stays wider. */
       '.ls-vtab[data-tab="beam"]{flex:3}',
       '.ls-vtab[data-tab="twitch"]{flex:2}',
+      '#ls-card.ls-no-beam .ls-vtab[data-tab="beam"]{display:none}',
       '.ls-vtab:last-child{border-right:none}',
       '.ls-vtab .vt-name{font-size:12px;font-weight:700;letter-spacing:.12em;text-transform:uppercase;line-height:1}',
       '.ls-vtab .vt-tip{font-size:9px;letter-spacing:.04em;opacity:.7;line-height:1.1}',
@@ -222,7 +238,7 @@
     '<svg class="fs-i-chat-show" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>';
 
   mount.innerHTML =
-    '<div id="ls-card">' +
+    '<div id="ls-card"' + (BEAM_ENABLED ? '' : ' class="ls-no-beam"') + '>' +
       '<div class="ls-strip" id="ls-strip">' +
         '<div class="ls-strip-left">' +
           '<div class="ls-dot" id="ls-dot"></div>' +
@@ -235,15 +251,15 @@
         '</div>' +
       '</div>' +
       '<div class="ls-body">' +
-        '<div class="ls-banner">Enjoy this stream, ad-free with Twitch chat! :3</div>' +
+        '<div class="ls-banner">' + (BEAM_ENABLED ? 'Enjoy this stream, ad-free with Twitch chat! :3' : 'Enjoy the stream, chat with us on Twitch! :3') + '</div>' +
         '<div class="ls-embeds">' +
           '<div class="ls-main">' +
             '<div class="ls-vtabs" id="ls-vtabs">' +
-              '<button class="ls-vtab active" type="button" data-tab="beam" aria-pressed="true" style="--brand:#5b9bd5">' +
+              '<button class="ls-vtab' + (BEAM_ENABLED ? ' active' : '') + '" type="button" data-tab="beam" aria-pressed="' + BEAM_ENABLED + '" style="--brand:#5b9bd5">' +
                 '<span class="vt-name">Beam</span><span class="vt-tip">Ad-free player!</span>' +
               '</button>' +
-              '<button class="ls-vtab" type="button" data-tab="twitch" aria-pressed="false" style="--brand:#a970ff">' +
-                '<span class="vt-name">Twitch</span><span class="vt-tip">Backup player, has ads!</span>' +
+              '<button class="ls-vtab' + (BEAM_ENABLED ? '' : ' active') + '" type="button" data-tab="twitch" aria-pressed="' + !BEAM_ENABLED + '" style="--brand:#a970ff">' +
+                '<span class="vt-name">Twitch</span><span class="vt-tip">' + (BEAM_ENABLED ? 'Backup player, has ads!' : 'Live now!') + '</span>' +
               '</button>' +
             '</div>' +
             '<div class="ls-video" id="ls-video">' +
@@ -279,7 +295,7 @@
   var userOverride  = null;
   var currentlyLive = false;
   var iframesLoaded = false;
-  var activeTab     = 'beam';
+  var activeTab     = BEAM_ENABLED ? 'beam' : 'twitch';
 
   /* ── PLATFORM BUTTONS ── */
   btnsEl.innerHTML = PLATFORMS.filter(function (p) { return p.enabled; }).map(function (p) {
@@ -563,6 +579,7 @@
   /* ── TAB SWITCHING ── */
   function selectTab(which) {
     if ((which !== 'beam' && which !== 'twitch') || which === activeTab) return;
+    if (which === 'beam' && !BEAM_ENABLED) return;
     activeTab = which;
     var tabs = vtabs.querySelectorAll('.ls-vtab'), i, on;
     for (i = 0; i < tabs.length; i++) {
